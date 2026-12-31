@@ -1,90 +1,97 @@
-import customtkinter as ctk
-import subprocess
+# Grafikus indító (Python + customtkinter), magyar és angol felülettel.
+# A szkripteket rendszergazdaként, külön ablakban indítja.
+import ctypes
 import os
 from tkinter import messagebox
 
-ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("blue")
+import customtkinter as ctk
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+# A feliratok ékezet nélküliek, mint a projekt többi kódjában
+TEXTS = {
+    "hu": {
+        "title": "Windows PC Biztonsagi Megerosites",
+        "core": "Core Hardening (ASR + VBS)", "dns": "Quad9 + DoH beallitas",
+        "usb": "USB tarolo blokkolas", "browser": "Bongeszo megerosites",
+        "autoruns": "Autoruns ellenorzes", "analyze": "Log elemzes",
+        "send": "Logok kuldese emailben", "full": "TELJES FOLYAMAT (Launcher)",
+        "info": "Minden szkript rendszergazdakent fut!",
+        "error": "Hiba", "missing": "A szkript nem talalhato: ",
+        "denied": "Az inditas nem sikerult (UAC elutasitva?).",
+    },
+    "en": {
+        "title": "Windows PC Security Hardening",
+        "core": "Core Hardening (ASR + VBS)", "dns": "Quad9 + DoH setup",
+        "usb": "Block USB storage", "browser": "Browser hardening",
+        "autoruns": "Autoruns check", "analyze": "Analyze logs",
+        "send": "E-mail the logs", "full": "FULL RUN (Launcher)",
+        "info": "Every script runs as administrator!",
+        "error": "Error", "missing": "Script not found: ",
+        "denied": "Could not start (UAC declined?).",
+    },
+}
+
+SCRIPTS = [
+    ("core", "scripts/harden-windows-core.ps1"),
+    ("dns", "scripts/set-quad9-doh.ps1"),
+    ("usb", "scripts/usb-restriction.ps1"),
+    ("browser", "scripts/browser-hardening.ps1"),
+    ("autoruns", "scripts/check-autoruns.ps1"),
+    ("analyze", "scripts/Analyze-IwsLogs.ps1"),
+    ("send", "scripts/Send-IwsReport.ps1"),
+    ("full", "Launcher.ps1"),
+]
+
 
 class HardeningGUI:
     def __init__(self):
         self.root = ctk.CTk()
-        self.root.title("Windows Hardening Telepítő")
-        self.root.geometry("700x500")
-        
-        self.language = "hu"  # hu vagy en
-        self.create_widgets()
-        
-    def create_widgets(self):
-        # Cím
-        title = ctk.CTkLabel(self.root, text="Windows PC Biztonsági Megerősítés", font=ctk.CTkFont(size=20, weight="bold"))
-        title.pack(pady=20)
-        
-        # Nyelv váltó
-        lang_frame = ctk.CTkFrame(self.root)
-        lang_frame.pack(pady=5)
-        ctk.CTkButton(lang_frame, text="Magyar", width=80, command=self.set_hu).pack(side="left", padx=5)
-        ctk.CTkButton(lang_frame, text="English", width=80, command=self.set_en).pack(side="left", padx=5)
-        
-        # Gombok
-        self.btn_core = ctk.CTkButton(self.root, text="Core Hardening (ASR + VBS)", 
-                                      command=lambda: self.run_script("harden-windows-core.ps1"))
-        self.btn_core.pack(pady=10, padx=50, fill="x")
-        
-        self.btn_quad9 = ctk.CTkButton(self.root, text="Quad9 + DoH beállítás", 
-                                       command=lambda: self.run_script("set-quad9-doh.ps1"))
-        self.btn_quad9.pack(pady=10, padx=50, fill="x")
-        
-        self.btn_usb = ctk.CTkButton(self.root, text="USB tároló blokkolás", 
-                                     command=lambda: self.run_script("usb-restriction.ps1"))
-        self.btn_usb.pack(pady=10, padx=50, fill="x")
-        
-        self.btn_browser = ctk.CTkButton(self.root, text="Böngésző megerősítés", 
-                                         command=lambda: self.run_script("browser-hardening.ps1"))
-        self.btn_browser.pack(pady=10, padx=50, fill="x")
-        
-        self.btn_autoruns = ctk.CTkButton(self.root, text="Autoruns ellenőrzés", 
-                                          command=lambda: self.run_script("check-autoruns.ps1"))
-        self.btn_autoruns.pack(pady=10, padx=50, fill="x")
-        
-        self.btn_full = ctk.CTkButton(self.root, text="TELJES TELEPÍTÉS (mindent sorban)", 
-                                      fg_color="green", command=self.run_full_install)
-        self.btn_full.pack(pady=20, padx=50, fill="x")
-        
-        # Info
-        info = ctk.CTkLabel(self.root, text="Minden scriptet Administrator módban futtat!", 
-                            text_color="yellow")
-        info.pack(pady=10)
-        
-    def set_hu(self):
+        self.root.geometry("700x620")
         self.language = "hu"
-        messagebox.showinfo("Nyelv", "Magyar nyelv aktiválva (jelenleg csak a gombok magyarok)")
-        
-    def set_en(self):
-        self.language = "en"
-        messagebox.showinfo("Language", "English activated (buttons currently in Hungarian)")
-        
-    def run_script(self, script_name):
-        script_path = os.path.join(os.path.dirname(__file__), "..", "scripts", script_name)
-        if os.path.exists(script_path):
-            try:
-                subprocess.Popen(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", script_path], 
-                                 creationflags=subprocess.CREATE_NEW_CONSOLE)
-                messagebox.showinfo("Indítás", f"{script_name} elindítva új ablakban!")
-            except Exception as e:
-                messagebox.showerror("Hiba", str(e))
-        else:
-            messagebox.showerror("Hiba", f"Script nem található: {script_name}")
-            
-    def run_full_install(self):
-        full_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "install-hardening.ps1")
-        if os.path.exists(full_path):
-            subprocess.Popen(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", full_path], 
-                             creationflags=subprocess.CREATE_NEW_CONSOLE)
-            messagebox.showinfo("Teljes telepítés", "A teljes hardening folyamat elindult!")
-        else:
-            messagebox.showerror("Hiba", "install-hardening.ps1 nem található")
+
+        self.title = ctk.CTkLabel(self.root, font=ctk.CTkFont(size=20, weight="bold"))
+        self.title.pack(pady=15)
+
+        frame = ctk.CTkFrame(self.root)
+        frame.pack(pady=5)
+        ctk.CTkButton(frame, text="Magyar", width=80, command=lambda: self.set_language("hu")).pack(side="left", padx=5)
+        ctk.CTkButton(frame, text="English", width=80, command=lambda: self.set_language("en")).pack(side="left", padx=5)
+
+        self.buttons = {}
+        for key, path in SCRIPTS:
+            button = ctk.CTkButton(self.root, command=lambda p=path: self.run_script(p))
+            if key == "full":
+                button.configure(fg_color="green")
+            button.pack(pady=7, padx=50, fill="x")
+            self.buttons[key] = button
+
+        self.info = ctk.CTkLabel(self.root, text_color="yellow")
+        self.info.pack(pady=10)
+        self.set_language("hu")
+
+    def set_language(self, language):
+        self.language = language
+        texts = TEXTS[language]
+        self.root.title(texts["title"])
+        self.title.configure(text=texts["title"])
+        self.info.configure(text=texts["info"])
+        for key, button in self.buttons.items():
+            button.configure(text=texts[key])
+
+    def run_script(self, relative_path):
+        texts = TEXTS[self.language]
+        path = os.path.join(ROOT, os.path.normpath(relative_path))
+        if not os.path.exists(path):
+            messagebox.showerror(texts["error"], texts["missing"] + relative_path)
+            return
+        args = f'-NoProfile -ExecutionPolicy Bypass -NoExit -File "{path}"'
+        # A "runas" UAC kérést vált ki; 32-nél nagyobb visszatérési érték a siker
+        if ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", args, None, 1) <= 32:
+            messagebox.showerror(texts["error"], texts["denied"])
+
 
 if __name__ == "__main__":
-    app = HardeningGUI()
-    app.root.mainloop()
+    ctk.set_appearance_mode("dark")
+    ctk.set_default_color_theme("blue")
+    HardeningGUI().root.mainloop()
