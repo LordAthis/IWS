@@ -23,5 +23,4 @@
 
 ## Ellenőrzés
 
-Linuxon, PowerShell 7.4-gyel: szintaxis (UTF-8 és cp1250 olvasással), ékezetmentes kód, az elemző mintaadatokkal.
-**Windowson még nem futott.**
+Az éles Windowsos teszt még hártavan!
