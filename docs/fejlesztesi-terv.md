@@ -25,4 +25,4 @@ A korábbi tervezetek (v1.1, v2.0 és kiegészítések) összevonva.
 - [ ] Debloat lépés: előbb egyeztetett lista kell az eltávolítandó elemekről
 - [ ] Képernyőképek a dokumentációhoz (`images/`)
 - [ ] Tétel-alapú visszaállítás (`Undo` szkript) a korábbi értékek mentésével
-- [ ] Átadó szkript: külön repó
+
