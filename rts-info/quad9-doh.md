@@ -2,7 +2,7 @@
 
 Quad9 DNS beallitasa DNS-over-HTTPS-szel.
 
-**Tipus:** script (a kimenete az RTS sajat log-paneljebe folyik)
+**Tipus:** script (kulon konzolablakban fut)
 **Fajl:** `scripts\set-quad9-doh.ps1`
 
 **Tamogatott rendszerek:** 10, 11
