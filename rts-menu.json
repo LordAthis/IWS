@@ -10,7 +10,11 @@
           "description": "Windows alap biztonsagi beallitasainak megerositese.",
           "type": "script",
           "path": "scripts\\harden-windows-core.ps1",
-          "os": ["7", "8", "10", "11"]
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
         },
         {
           "id": "quad9-doh",
@@ -18,7 +22,11 @@
           "description": "Quad9 DNS beallitasa DNS-over-HTTPS-szel.",
           "type": "script",
           "path": "scripts\\set-quad9-doh.ps1",
-          "os": ["10", "11"]
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
         },
         {
           "id": "usb-restriction",
@@ -26,13 +34,17 @@
           "description": "USB tarolo eszkozok hasznalatanak korlatozasa.",
           "type": "script",
           "path": "scripts\\usb-restriction.ps1",
-          "os": ["7", "8", "10", "11"],
+          "os": [
+            "10",
+            "11"
+          ],
           "already_done": {
             "type": "registry",
             "path": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR",
             "name": "Start",
             "expected_value": "4"
-          }
+          },
+          "requires_console": true
         },
         {
           "id": "browser-hardening",
@@ -40,7 +52,11 @@
           "description": "Bongeszo biztonsagi beallitasainak megerositese.",
           "type": "script",
           "path": "scripts\\browser-hardening.ps1",
-          "os": ["7", "8", "10", "11"]
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
         },
         {
           "id": "check-autoruns",
@@ -48,7 +64,11 @@
           "description": "Rendszerindulaskor futo elemek atvizsgalasa.",
           "type": "script",
           "path": "scripts\\check-autoruns.ps1",
-          "os": ["7", "8", "10", "11"]
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
         }
       ]
     },
@@ -61,7 +81,34 @@
           "description": "Az osszes fenti IWS-beallitas egyben, sorban vegrehajtva.",
           "type": "script",
           "path": "scripts\\install-hardening.ps1",
-          "os": ["7", "8", "10", "11"],
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
+        },
+        {
+          "id": "analyze-logs",
+          "name": "Log elemzes",
+          "description": "Autoruns es hardening logok kiertekelese.",
+          "type": "script",
+          "path": "scripts\\Analyze-IwsLogs.ps1",
+          "os": [
+            "10",
+            "11"
+          ],
+          "requires_console": true
+        },
+        {
+          "id": "send-logs",
+          "name": "Logok kuldese",
+          "description": "Naplok elkuldese emailben DiagMailerrel.",
+          "type": "script",
+          "path": "scripts\\Send-IwsReport.ps1",
+          "os": [
+            "10",
+            "11"
+          ],
           "requires_console": true
         }
       ]

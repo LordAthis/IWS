@@ -1,0 +1,4 @@
+logs/
+configs/iws.local.json
+*.zip
+__pycache__/

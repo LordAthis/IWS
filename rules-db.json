@@ -1,0 +1,246 @@
+{
+  "version": "2.0.0",
+  "last_updated": "2026-12-30",
+  "description": "IWS Autoruns es Hardening log elemzo tudasbazis",
+  "rules": [
+    {
+      "id": "IWS-INFO-001",
+      "name": "Arva Windows UpdateOrchestrator bejegyzes (USO_UxBroker)",
+      "severity": "INFO",
+      "source_type": "Autoruns",
+      "category": "System Cleanup / False Positive",
+      "description": "Windows 11 frissites utan visszamaradt feladatutemezo bejegyzes, amely a mar eltavolitott MusNotification.exe fajlra mutat. Teljesen artalmatlan.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "Entry",
+          "operator": "regex",
+          "pattern": "USO_UxBroker"
+        },
+        {
+          "field": "Image Path",
+          "operator": "regex",
+          "pattern": "File not found.*MusNotification\\.exe"
+        }
+      ],
+      "recommendation": "Nincs teendo, ismert Windows frissitesi maradvany."
+    },
+    {
+      "id": "IWS-INFO-002",
+      "name": "Altalanos hianyzo fajl (File not found) bejegyzes",
+      "severity": "INFO",
+      "source_type": "Autoruns",
+      "category": "Orphaned Entry",
+      "description": "A regisztracios adatbazisban vagy feladatutemezoben szereplo hivatkozas olyan fajlra mutat, amely mar nem talalhato a lemezen.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "Image Path",
+          "operator": "regex",
+          "pattern": "^File not found:"
+        },
+        {
+          "field": "Image Path",
+          "operator": "notregex",
+          "pattern": "MusNotification\\.exe"
+        }
+      ],
+      "recommendation": "Ellenorizze, hogy nem egy korabban eltavolitott szoftver maradvanya-e; szukseg eseten Autoruns-szal torolheto."
+    },
+    {
+      "id": "IWS-AUDIT-001",
+      "name": "ASR szabalyok csak Audit (megfigyelo) modban futnak",
+      "severity": "INFO",
+      "source_type": "HardeningLog",
+      "category": "Hardening Configuration",
+      "description": "Az Attack Surface Reduction szabalyok jelenleg naplozzak, de meg nem blokkoljak a gyanus folyamatokat.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "Mode:\\s*Audit"
+        }
+      ],
+      "recommendation": "Ha 3-5 nap normal hasznalat utan nincs teves riasztas: Launcher.ps1 -Mode Block"
+    },
+    {
+      "id": "IWS-USB-001",
+      "name": "USB hattertarak aktivan letiltva (USBSTOR = 4)",
+      "severity": "INFO",
+      "source_type": "HardeningLog",
+      "category": "Device Control",
+      "description": "A log szerint az USB hattertarak (pendrive, kulso meghajto) le vannak tiltva a gepen.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "(USBSTOR|UASPStor) Start = 4"
+        }
+      ],
+      "recommendation": "Ha atadod a gepet masnak vagy pendrive-ot hasznalnal, kapcsold vissza a Toggle-UsbStorage eszkozzel."
+    },
+    {
+      "id": "IWS-HIGH-001",
+      "name": "Tavoli eleres (RMM / Remote Access szoftver) eszlelve",
+      "severity": "HIGH",
+      "source_type": "Autoruns",
+      "category": "Remote Access",
+      "description": "Ismert tavoli asztali vagy RMM eszkoz automatikus indulasa. Tamadok gyakran hasznaljak perzisztenciara.",
+      "match_logic": "OR",
+      "conditions": [
+        {
+          "field": "Image Path",
+          "operator": "regex",
+          "pattern": "(?i)(anydesk|teamviewer|rustdesk|screenconnect|splashtop|logmein|ammyy|ultraviewer|meshagent|ateraagent|atera networks|ninjaone|dwagent)"
+        },
+        {
+          "field": "Entry",
+          "operator": "regex",
+          "pattern": "(?i)(anydesk|teamviewer|rustdesk|screenconnect|splashtop|meshagent|dwagent)"
+        }
+      ],
+      "recommendation": "Igazolja, hogy a tavoli eleresi eszkoz telepitese jovahagyott rendszergazdai tevekenyseg volt-e."
+    },
+    {
+      "id": "IWS-HIGH-002",
+      "name": "Gyanus futtatasi utvonal (AppData / Temp / Public)",
+      "severity": "HIGH",
+      "source_type": "Autoruns",
+      "category": "Suspicious Execution Path",
+      "description": "Felhasznaloi irhato mappakbol (Temp, Public, AppData\\Local\\Temp) indulo binaris vagy szkript.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "Image Path",
+          "operator": "regex",
+          "pattern": "(?i)(\\\\Users\\\\Public\\\\|\\\\AppData\\\\Local\\\\Temp\\\\|\\\\Windows\\\\Temp\\\\|\\\\ProgramData\\\\[^\\\\]+\\.(exe|bat|vbs|ps1|scr)$)"
+        }
+      ],
+      "recommendation": "Vizsgalja meg a fajl hash erteket (VirusTotal) es eredetet."
+    },
+    {
+      "id": "IWS-HIGH-003",
+      "name": "Hianyzo Vulnerable Driver Blocklist bejegyzes a Core logbol",
+      "severity": "HIGH",
+      "source_type": "HardeningLog",
+      "category": "Hardening Configuration",
+      "description": "A Windows Hardening Core log nem tartalmazza a sebezheto illesztoprogramok tiltolistajanak sikeres aktivalasat.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "Windows Hardening Core Script"
+        },
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "WhatIf: False"
+        },
+        {
+          "field": "RawText",
+          "operator": "notregex",
+          "pattern": "BLOCKLIST: OK"
+        }
+      ],
+      "recommendation": "Futtasd ujra a harden-windows-core.ps1 szkriptet, es nezd meg a BLOCKLIST-HIBA sort a logban."
+    },
+    {
+      "id": "IWS-MED-001",
+      "name": "Alairatlan vagy nem ellenorzott digitalis alairasu program",
+      "severity": "MEDIUM",
+      "source_type": "Autoruns",
+      "category": "Code Signing",
+      "description": "Az automatikusan indulo binaris nem rendelkezik ervenyes digitalis alairassal (Not verified / Unsigned).",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "Signer",
+          "operator": "regex",
+          "pattern": "(?i)^(\\((Not verified|Unsigned)\\).*)?$"
+        },
+        {
+          "field": "Image Path",
+          "operator": "regex",
+          "pattern": "(?i)\\.(exe|dll|sys)$"
+        },
+        {
+          "field": "Image Path",
+          "operator": "notregex",
+          "pattern": "(?i)^File not found"
+        }
+      ],
+      "recommendation": "Ellenorizze a kiadot es a fajl hash erteket; legitim egyedi fejlesztesnel vegye fel a kivetelek koze."
+    },
+    {
+      "id": "IWS-CRIT-001",
+      "name": "Szkript alapu perzisztencia (PowerShell / MSHTA / WScript / Rundll32)",
+      "severity": "CRITICAL",
+      "source_type": "Autoruns",
+      "category": "Living off the Land (LOLBins)",
+      "description": "Parancssori vagy szkript-ertelmezo kozvetlen hivasa automatikus inditasi pontbol.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "Launch String",
+          "operator": "regex",
+          "pattern": "(?i)(powershell|pwsh|mshta|wscript|cscript|regsvr32|rundll32)(\\.exe)?\\b.*(\\s-e(nc?|ncodedcommand)?\\s+[A-Za-z0-9+/=]{16,}|https?://|javascript:|vbscript:|\\.(vbs|vbe|js|jse|hta)\\b)"
+        }
+      ],
+      "recommendation": "Azonnali incidenskezelesi vizsgalat szukseges! Ellenorizze a teljes parancssori argumentumot."
+    },
+    {
+      "id": "IWS-HIGH-004",
+      "name": "VirusTotal talalat az egyik indulo fajlon",
+      "severity": "HIGH",
+      "source_type": "Autoruns",
+      "category": "Malware",
+      "description": "Legalabb egy motor karosnak jelolte.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "VT detection",
+          "operator": "regex",
+          "pattern": "^\\s*[1-9]\\d*\\s*[|/]"
+        }
+      ],
+      "recommendation": "Ellenorizd a fajlt a VirusTotal oldalon; tobb talalat eseten tiltsd le Autoruns-szal."
+    },
+    {
+      "id": "IWS-MED-002",
+      "name": "A titkositott DNS (DoH) beallitasa nem sikerult",
+      "severity": "MEDIUM",
+      "source_type": "HardeningLog",
+      "category": "Network",
+      "description": "A DNS modul hibat naplozott.",
+      "match_logic": "OR",
+      "conditions": [
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "DOH-HIBA|DNS-HIBA"
+        }
+      ],
+      "recommendation": "Ellenorizd a halozati adaptert, es futtasd ujra a set-quad9-doh.ps1 szkriptet."
+    },
+    {
+      "id": "IWS-MED-003",
+      "name": "Egy hardening lepes hibaval vegzodott",
+      "severity": "MEDIUM",
+      "source_type": "HardeningLog",
+      "category": "Hardening Configuration",
+      "description": "A naplo HIBA sort tartalmaz.",
+      "match_logic": "AND",
+      "conditions": [
+        {
+          "field": "RawText",
+          "operator": "regex",
+          "pattern": "(ASR|VBS|USB|BROWSER|AUTORUNS)-HIBA"
+        }
+      ],
+      "recommendation": "Nezd meg a jelzett logfajlt."
+    }
+  ]
+}
