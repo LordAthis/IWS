@@ -1,5 +1,3 @@
-Fő telepítő script – mindent sorban futtat
---------------------------------
+# install-hardening.ps1
 
-
-Ez a „központi” script, ami sorrendben hívja meg a többi scriptet (opcionálisan WhatIf módban).
+A központi `Launcher.ps1` meghívása (`-Mode`, `-SkipVBS`, `-WhatIf`).

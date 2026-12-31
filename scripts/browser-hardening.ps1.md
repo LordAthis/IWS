@@ -1,13 +1,3 @@
-Böngésző megerősítése – uBlock Origin + alapvető javaslatok
--------------------------
+# browser-hardening.ps1
 
-
-Ez a script nem telepít bővítményeket (az manuális vagy GPO-s feladat), de:
-
-- Ellenőrzi és javasolja az uBlock Origin telepítését
-- Beállít néhány biztonsági beállítást Edge és Chrome esetén (pl. tracking védelem, script blokkolás irányelvek)
-- Exportál egy egyszerű „hardening checklist”-et
-
-
-
-Frissített browser-hardening.ps1 (most már Edge + Brave támogatással)
+Edge, Brave és Chrome házirendek. Bővítményt nem telepít, teendőlistát ment a `logs` mappába.

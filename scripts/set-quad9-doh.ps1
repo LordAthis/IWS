@@ -1,86 +1,83 @@
 <#
 .SYNOPSIS
-    Quad9 DNS + DNS over HTTPS (DoH) beállítása Windows 11/10 rendszeren.
-    Alapszintű hálózati megerősítés az Altsito videó alapján.
-
-.DESCRIPTION
-    Beállítja a Quad9 DNS szervereket minden fizikai adapteren DoH módban.
-    Ajánlott a Quad9 hivatalos útmutatója alapján.
-
+    Quad9 DNS és DNS over HTTPS (DoH) beállítása a fizikai adaptereken.
 .PARAMETER WhatIf
-    Csak szimulálja a műveleteket (teszteléshez)
+    Csak szimulál.
+.PARAMETER Restore
+    Visszaállítja az adaptereket automatikus (DHCP) DNS-re.
+.PARAMETER Force
+    Tartományba léptetett gépen is végrehajtja.
 #>
 
-param([switch]$WhatIf)
+param([switch]$WhatIf, [switch]$Restore, [switch]$Force)
 
-# Admin jog ellenőrzése
-if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "❌ A scriptet Administrator jogokkal kell futtatni!" -ForegroundColor Red
-    pause
-    exit 1
+. (Join-Path $PSScriptRoot "IWS-Common.ps1")
+Assert-IwsAdmin
+
+$LogFile = New-IwsLog -Name "Set-Quad9-DoH" -Title "Quad9 DoH Setup Script"
+$Servers  = @("9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9")
+$Template = "https://dns.quad9.net/dns-query"
+$adapters = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -or $_.Status -eq 'Disconnected' }
+
+if ($Restore) {
+    foreach ($a in $adapters) {
+        Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses -WhatIf:$WhatIf
+        Add-IwsLog $LogFile "RESTORE: $($a.Name)"
+    }
+    Write-Host "[OK] DNS visszaallitva automatikusra." -ForegroundColor Green
+    Wait-IwsUser
+    return
 }
 
-$LogFile = "$env:USERPROFILE\Desktop\Set-Quad9-DoH-Log_$(Get-Date -Format 'yyyyMMdd-HHmm').txt"
-"=============================================================" | Out-File $LogFile
-"Quad9 DoH Setup Script – $(Get-Date)" | Out-File $LogFile -Append
-"=============================================================" | Out-File $LogFile -Append
+# Céges gépen a belső DNS lecserélése elvágná a tartományi elérést
+if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain -and -not $Force) {
+    Write-Host "[INFO] Tartomanyi gep: a DNS nem modosul (-Force kapcsoloval felulirhato)." -ForegroundColor Yellow
+    Add-IwsLog $LogFile "SKIPPED: domain joined"
+    Wait-IwsUser
+    return
+}
 
-Write-Host "🌐 Quad9 DNS + DoH beállítása indul..." -ForegroundColor Cyan
-
-# Quad9 DoH szerverek hozzáadása a ismert DoH listához
-$Quad9Primary   = "9.9.9.9"
-$Quad9Secondary = "149.112.112.112"
-$DoHTemplate    = "https://dns.quad9.net/dns-query"
-
-if (-not $WhatIf) {
-    try {
-        Add-DnsClientDohServerAddress -ServerAddress $Quad9Primary `
-                                      -DohTemplate $DoHTemplate `
-                                      -AutoUpgrade $true `
-                                      -AllowFallbackToUdp $false -ErrorAction Stop
-        Add-DnsClientDohServerAddress -ServerAddress $Quad9Secondary `
-                                      -DohTemplate $DoHTemplate `
-                                      -AutoUpgrade $true `
-                                      -AllowFallbackToUdp $false -ErrorAction Stop
-        Write-Host "   ✅ Quad9 DoH szerverek hozzáadva a rendszerhez" -ForegroundColor Green
-        "DoH servers added: $Quad9Primary and $Quad9Secondary" | Out-File $LogFile -Append
-    } catch {
-        Write-Host "   ⚠️  DoH hozzáadás hiba (lehet, hogy már létezik): $($_.Exception.Message)" -ForegroundColor Yellow
+# DoH sablonok. A Quad9 címek a Windows 11-ben előre rögzítettek (AutoUpgrade nélkül),
+# ezért a meglévő bejegyzést módosítani kell, nem hozzáadni.
+if (Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue) {
+    foreach ($ip in $Servers) {
+        try {
+            if ($WhatIf) {
+                Write-Host "   [WhatIf] DoH sablon: $ip" -ForegroundColor Gray
+            } elseif (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {
+                Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AutoUpgrade $true -AllowFallbackToUdp $false -ErrorAction Stop
+                Add-IwsLog $LogFile "DOH: $ip frissitve"
+            } else {
+                Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AutoUpgrade $true -AllowFallbackToUdp $false -ErrorAction Stop
+                Add-IwsLog $LogFile "DOH: $ip hozzaadva"
+            }
+        } catch {
+            Write-Host "   [HIBA] DoH $ip : $($_.Exception.Message)" -ForegroundColor Red
+            Add-IwsLog $LogFile "DOH-HIBA: $ip - $($_.Exception.Message)"
+        }
     }
 } else {
-    Write-Host "   [WhatIf] Quad9 DoH szerverek hozzáadása" -ForegroundColor Gray
+    Write-Host "[FIGYELEM] Ezen a Windows verzion nincs beepitett DoH; csak a DNS cimek allnak be." -ForegroundColor Yellow
+    Add-IwsLog $LogFile "DOH-SKIPPED: nem tamogatott Windows verzio"
 }
 
-# Minden fizikai adapter beállítása
-$Adapters = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -or $_.Status -eq 'Disconnected' }
-
-foreach ($Adapter in $Adapters) {
-    $Name = $Adapter.Name
-    Write-Host "   🔧 Adapter feldolgozása: $Name" -ForegroundColor White
-    
-    if (-not $WhatIf) {
-        try {
-            # IPv4 DNS beállítása
-            Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex `
-                                       -ServerAddresses ($Quad9Primary, $Quad9Secondary) -ErrorAction Stop
-            
-            # IPv6 is (opcionális, de ajánlott)
-            Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex `
-                                       -ServerAddresses ("2620:fe::fe", "2620:fe::9") -ErrorAction SilentlyContinue
-            
-            Write-Host "      ✅ $Name → Quad9 DoH beállítva" -ForegroundColor Green
-            "Adapter: $Name (Index: $($Adapter.ifIndex)) → Quad9 DoH" | Out-File $LogFile -Append
-        } catch {
-            Write-Host "      ❌ $Name hiba: $($_.Exception.Message)" -ForegroundColor Red
+foreach ($a in $adapters) {
+    try {
+        # A korábbi értékek naplózása a visszaállításhoz
+        $old = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex).ServerAddresses -join ", "
+        Add-IwsLog $LogFile "OLD-DNS: $($a.Name) = $old"
+        if ($WhatIf) {
+            Write-Host "   [WhatIf] $($a.Name) -> Quad9" -ForegroundColor Gray
+        } else {
+            Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses $Servers -ErrorAction Stop
+            Write-Host "   [OK] $($a.Name) -> Quad9" -ForegroundColor Green
+            Add-IwsLog $LogFile "Adapter: $($a.Name) (Index: $($a.ifIndex)) -> Quad9"
         }
-    } else {
-        Write-Host "      [WhatIf] $Name → Quad9 DoH beállítása" -ForegroundColor Gray
+    } catch {
+        Write-Host "   [HIBA] $($a.Name): $($_.Exception.Message)" -ForegroundColor Red
+        Add-IwsLog $LogFile "DNS-HIBA: $($a.Name) - $($_.Exception.Message)"
     }
 }
 
-Write-Host "`n🎉 Quad9 + DoH beállítás kész!" -ForegroundColor Cyan
-Write-Host "   Log fájl: $LogFile" -ForegroundColor White
-Write-Host "`n⚠️  Javaslat: Indítsd újra a gépet vagy futtasd: ipconfig /flushdns" -ForegroundColor Yellow
-Write-Host "   Ellenőrizd a Beállítások → Hálózat és internet → DNS oldalon." -ForegroundColor Yellow
-
-pause
+Write-Host "Kesz. Ellenorizd: Beallitasok > Halozat es internet > DNS (titkositas). Naplo: $LogFile" -ForegroundColor Cyan
+Wait-IwsUser

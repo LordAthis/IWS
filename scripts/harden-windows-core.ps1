@@ -1,149 +1,106 @@
 <#
 .SYNOPSIS
-    Windows Hardening Core Script – ASR szabályok, VBS, Vulnerable Driver Blocklist
-    Alapszintű megerősítés az Altsito videó és a Microsoft ajánlásai alapján.
-    GitHub projekt: Windows PC Biztonsági Megerősítés
-
-.DESCRIPTION
-    Egy kattintásos megoldás kezdőknek és haladóknak.
-    Először Audit módban futtasd, majd Block módban.
-
+    Windows Hardening Core - ASR szabályok, VBS, Vulnerable Driver Blocklist.
 .PARAMETER Mode
-    Audit = csak naplózza (ajánlott először)
-    Block = valóban blokkol (éles használat)
-
+    Audit = csak naplóz (először ezt használd), Block = ténylegesen blokkol.
 .PARAMETER EnableVBS
-    $true = bekapcsolja a Virtualization-Based Security-t (ajánlott)
-
+    Virtualization-Based Security bekapcsolása.
+.PARAMETER EnableHVCI
+    Memóriaintegritás bekapcsolása. Régi illesztőprogramok nem tölthetnek be tőle.
 .PARAMETER WhatIf
-    Csak szimulálja a műveleteket (teszteléshez)
+    Csak szimulál.
 #>
 
 param(
     [ValidateSet("Audit", "Block")]
     [string]$Mode = "Audit",
-
     [bool]$EnableVBS = $true,
-
+    [switch]$EnableHVCI,
     [switch]$WhatIf
 )
 
-# =============================================
-# 1. Ellenőrzések
-# =============================================
-if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "❌ A scriptet Administrator jogokkal kell futtatni!" -ForegroundColor Red
-    Write-Host "   Kattints jobb gombbal → Futtatás rendszergazdaként" -ForegroundColor Yellow
-    pause
-    exit 1
+. (Join-Path $PSScriptRoot "IWS-Common.ps1")
+Assert-IwsAdmin
+
+$LogFile = New-IwsLog -Name "Harden-Windows-Core" -Title "Windows Hardening Core Script"
+Add-IwsLog $LogFile "Mode: $Mode | VBS: $EnableVBS | HVCI: $([bool]$EnableHVCI) | WhatIf: $([bool]$WhatIf)"
+
+# Egy registry DWORD érték beállítása (szimulációban csak kiír)
+function Set-IwsDword {
+    param([string]$Path, [string]$Name, [int]$Value)
+    if ($WhatIf) {
+        Write-Host "   [WhatIf] $Path\$Name = $Value" -ForegroundColor Gray
+        return
+    }
+    if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+    Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type DWord -Force -ErrorAction Stop
+    Add-IwsLog $LogFile "REG: $Path\$Name = $Value"
 }
 
-$LogFile = "$env:USERPROFILE\Desktop\Harden-Windows-Core-Log_$(Get-Date -Format 'yyyyMMdd-HHmm').txt"
-"=============================================================" | Out-File $LogFile
-"Windows Hardening Core Script – $(Get-Date)" | Out-File $LogFile -Append
-"Mode: $Mode | VBS: $EnableVBS | WhatIf: $WhatIf" | Out-File $LogFile -Append
-"=============================================================" | Out-File $LogFile -Append
-
-Write-Host "🚀 Windows Hardening Core script indul..." -ForegroundColor Cyan
-
-# =============================================
-# 2. ASR szabályok (Microsoft ajánlott + Altsito videó alapján)
-# =============================================
-$ASR_Rules = @{
-    # Standard protection (minimális hatással)
-    "56a863a9-875e-4185-98a7-b882c64b5ce5" = "Block abuse of exploited vulnerable signed drivers"
-    "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2" = "Block credential stealing from lsass.exe"
-    
-    # Email és script alapú támadások
-    "be9ba2d9-53ea-4cdc-84e5-9b1eeee46550" = "Block executable content from email client and webmail"
-    "5beb7efe-fd9a-4556-801d-275e5ffc04cc" = "Block execution of potentially obfuscated scripts"
-    "d3e037e1-3eb8-44c8-a917-57927947596d" = "Block JS/VBS from launching downloaded executable content"
-    
-    # Office alapú támadások
-    "3b576869-a4ec-4529-8536-b80a7769e899" = "Block Office apps from creating executable content"
-    "75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84" = "Block Office apps from injecting code into other processes"
-    "92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b" = "Block Win32 API calls from Office macros"
-    
-    # USB és egyéb
-    "b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4" = "Block untrusted and unsigned processes that run from USB"
-    "c1db55ab-c21a-4637-bb3f-a12568109d35" = "Use advanced protection against ransomware"
+# --- ASR szabályok ---
+$AsrRules = [ordered]@{
+    "56a863a9-875e-4185-98a7-b882c64b5ce5" = "Sebezheto alairt driverek kihasznalasanak tiltasa"
+    "9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2" = "Jelszolopas tiltasa az lsass.exe folyamatbol"
+    "be9ba2d9-53ea-4cdc-84e5-9b1eeee46550" = "Futtathato tartalom tiltasa emailbol"
+    "5beb7efe-fd9a-4556-801d-275e5ffc04cc" = "Obfuszkalt szkriptek tiltasa"
+    "d3e037e1-3eb8-44c8-a917-57927947596d" = "JS/VBS altal letoltott programok tiltasa"
+    "3b576869-a4ec-4529-8536-b80a7769e899" = "Office nem hozhat letre futtathato tartalmat"
+    "75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84" = "Office nem injektalhat kodot mas folyamatba"
+    "92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b" = "Office makrok Win32 API hivasainak tiltasa"
+    "b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4" = "Alairatlan folyamatok tiltasa USB-rol"
+    "c1db55ab-c21a-4637-bb3f-a12568109d35" = "Fejlett zsarolovirus elleni vedelem"
 }
-
 $Action = if ($Mode -eq "Block") { "Enabled" } else { "AuditMode" }
 
-Write-Host "📋 ASR szabályok beállítása ($Mode mód)..." -ForegroundColor Green
-
-foreach ($Rule in $ASR_Rules.GetEnumerator()) {
+Write-Host "ASR szabalyok beallitasa ($Mode mod)..." -ForegroundColor Green
+foreach ($rule in $AsrRules.GetEnumerator()) {
     if ($WhatIf) {
-        Write-Host "   [WhatIf] $($Rule.Value) → $Action" -ForegroundColor Gray
-    } else {
-        try {
-            Add-MpPreference -AttackSurfaceReductionRules_Ids $Rule.Key `
-                              -AttackSurfaceReductionRules_Actions $Action -ErrorAction Stop
-            Write-Host "   ✅ $($Rule.Value)" -ForegroundColor Green
-            "ASR: $($Rule.Key) = $Action" | Out-File $LogFile -Append
-        } catch {
-            Write-Host "   ❌ $($Rule.Value) – hiba: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "   [WhatIf] $($rule.Value) -> $Action" -ForegroundColor Gray
+        continue
+    }
+    try {
+        Add-MpPreference -AttackSurfaceReductionRules_Ids $rule.Key -AttackSurfaceReductionRules_Actions $Action -ErrorAction Stop
+        Write-Host "   [OK] $($rule.Value)" -ForegroundColor Green
+        Add-IwsLog $LogFile "ASR: $($rule.Key) = $Action"
+    } catch {
+        Write-Host "   [HIBA] $($rule.Value): $($_.Exception.Message)" -ForegroundColor Red
+        Add-IwsLog $LogFile "ASR-HIBA: $($rule.Key) - $($_.Exception.Message)"
+    }
+}
+
+# --- Vulnerable Driver Blocklist: elsődlegesen registry, mert minden Win10/11-en működik ---
+try {
+    Set-IwsDword "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config" "VulnerableDriverBlocklistEnable" 1
+    if (-not $WhatIf) {
+        Add-IwsLog $LogFile "BLOCKLIST: OK"
+        Write-Host "   [OK] Vulnerable Driver Blocklist engedelyezve" -ForegroundColor Green
+        # A Defender cmdlet csak akkor, ha ismeri a paramétert
+        $cmd = Get-Command Set-MpPreference -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Parameters.ContainsKey('EnableVulnerableDriverBlocklist')) {
+            Set-MpPreference -EnableVulnerableDriverBlocklist $true -ErrorAction SilentlyContinue
         }
     }
+} catch {
+    Write-Host "   [HIBA] Blocklist: $($_.Exception.Message)" -ForegroundColor Red
+    Add-IwsLog $LogFile "BLOCKLIST-HIBA: $($_.Exception.Message)"
 }
 
-# =============================================
-# 3. Microsoft Vulnerable Driver Blocklist
-# =============================================
-Write-Host "🛡️  Vulnerable Driver Blocklist bekapcsolása..." -ForegroundColor Green
-if (-not $WhatIf) {
-    Set-MpPreference -EnableVulnerableDriverBlocklist $true
-    "Vulnerable Driver Blocklist: Enabled" | Out-File $LogFile -Append
-    Write-Host "   ✅ Engedélyezve" -ForegroundColor Green
-} else {
-    Write-Host "   [WhatIf] Vulnerable Driver Blocklist → Enabled" -ForegroundColor Gray
-}
-
-# =============================================
-# 4. Virtualization-Based Security (VBS) + Core Isolation
-# =============================================
-if ($EnableVBS) {
-    Write-Host "🔒 Virtualization-Based Security (VBS) bekapcsolása..." -ForegroundColor Green
-    
-    $RegPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
-    
-    if (-not (Test-Path $RegPath)) {
-        New-Item -Path $RegPath -Force | Out-Null
+# --- VBS és memóriaintegritás ---
+try {
+    if ($EnableVBS -or $EnableHVCI) {
+        $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+        Set-IwsDword $policy "EnableVirtualizationBasedSecurity" 1
+        # 1 = Secure Boot szükséges (3 lenne a Secure Boot + DMA védelem)
+        Set-IwsDword $policy "RequirePlatformSecurityFeatures" 1
     }
-    
-    if (-not $WhatIf) {
-        Set-ItemProperty -Path $RegPath -Name "EnableVirtualizationBasedSecurity" -Value 1 -Type DWord
-        Set-ItemProperty -Path $RegPath -Name "RequirePlatformSecurityFeatures" -Value 1 -Type DWord  # 1 = Secure Boot + DMA Protection
-        "VBS: EnableVirtualizationBasedSecurity = 1" | Out-File $LogFile -Append
-        "VBS: RequirePlatformSecurityFeatures = 1" | Out-File $LogFile -Append
-        Write-Host "   ✅ Registry beállítások elkészültek (újraindítás szükséges a Core Isolation-hoz)" -ForegroundColor Green
-    } else {
-        Write-Host "   [WhatIf] VBS registry kulcsok → 1" -ForegroundColor Gray
+    if ($EnableHVCI) {
+        $hvci = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity"
+        Set-IwsDword $hvci "Enabled" 1
     }
-    
-    Write-Host "   📌 Megjegyzés: A Windows Security → Core isolation → Memory integrity után kapcsolható be manuálisan is." -ForegroundColor Yellow
+} catch {
+    Write-Host "   [HIBA] VBS: $($_.Exception.Message)" -ForegroundColor Red
+    Add-IwsLog $LogFile "VBS-HIBA: $($_.Exception.Message)"
 }
 
-# =============================================
-# 5. Opcionális könnyű debloating (biztonságos)
-# =============================================
-# Ha szeretnéd, kikapcsolhatod a paraméterrel később
-Write-Host "🧹 Felesleges bloatware tisztítás (opcionális)..." -ForegroundColor DarkGray
-# Itt később bővíthető – most csak példa
-
-# =============================================
-# 6. Összefoglaló és javaslat
-# =============================================
-Write-Host "`n🎉 A hardening folyamat kész!" -ForegroundColor Cyan
-Write-Host "   Log fájl mentve ide: $LogFile" -ForegroundColor White
-
-if (-not $WhatIf) {
-    Write-Host "`n⚠️  AJÁNLOTT: Indítsd újra a gépet, hogy a változások érvénybe lépjenek." -ForegroundColor Yellow
-    Write-Host "   Utána ellenőrizd a Windows Security → Device security → Core isolation oldalt." -ForegroundColor Yellow
-}
-
-Write-Host "`nKöszönjük, hogy biztonságosabbá tetted a Windows-odat! 🚀" -ForegroundColor Magenta
-Write-Host "GitHub projekt: hamarosan elérhető – kövesd a repo-t!"
-
-pause
+Write-Host "Core hardening kesz. Naplo: $LogFile" -ForegroundColor Cyan
+Wait-IwsUser

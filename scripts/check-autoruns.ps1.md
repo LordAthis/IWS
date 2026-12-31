@@ -1,5 +1,5 @@
-Monitoring – Autoruns ellenőrzés
--------------
+# check-autoruns.ps1
 
+Indítási elemek vizsgálata Autorunsc-vel; CSV és HTML riport a `logs` mappába.
 
-A script letölti (ha nincs meg) a Sysinternals Autoruns parancssori verzióját, futtatja, és HTML/CSV jelentést készít az indítási elemekről.
+    .\check-autoruns.ps1 -NoVirusTotal

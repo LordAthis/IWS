@@ -1,66 +1,68 @@
 <#
 .SYNOPSIS
-    Böngésző megerősítés – Microsoft Edge + Brave támogatással
-    Altsito videó + Microsoft/Brave ajánlások alapján
+    Böngésző megerősítés: Microsoft Edge, Brave és (ha telepítve van) Chrome.
+.DESCRIPTION
+    Házirend-kulcsokat állít be, bővítményt nem telepít. A végén teendőlistát ment.
+.PARAMETER WhatIf
+    Csak szimulál.
 #>
 
 param([switch]$WhatIf)
 
-if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "❌ Administrator jog szükséges!" -ForegroundColor Red
-    pause; exit 1
+. (Join-Path $PSScriptRoot "IWS-Common.ps1")
+Assert-IwsAdmin
+
+$LogFile = New-IwsLog -Name "Browser-Hardening" -Title "Browser Hardening Script"
+
+function Set-IwsPolicy {
+    param([string]$Path, [string]$Name, $Value, [string]$Type)
+    if ($WhatIf) {
+        Write-Host "   [WhatIf] $Path\$Name = $Value" -ForegroundColor Gray
+        return
+    }
+    try {
+        if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+        Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type $Type -Force -ErrorAction Stop
+        Add-IwsLog $LogFile "POLICY: $Path\$Name = $Value"
+    } catch {
+        Write-Host "   [HIBA] $Name : $($_.Exception.Message)" -ForegroundColor Red
+        Add-IwsLog $LogFile "BROWSER-HIBA: $Name - $($_.Exception.Message)"
+    }
 }
 
-$LogFile = "$env:USERPROFILE\Desktop\Browser-Hardening-Log_$(Get-Date -Format 'yyyyMMdd-HHmm').txt"
-"Browser Hardening Script – $(Get-Date)" | Out-File $LogFile -Append
+# --- Microsoft Edge ---
+$edge = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
+Set-IwsPolicy $edge "TrackingPrevention" 3 "DWord"          # 3 = szigorú
+Set-IwsPolicy $edge "SmartScreenEnabled" 1 "DWord"
+# Ez szöveges (REG_SZ) házirend, számértéket a böngésző nem vesz figyelembe
+Set-IwsPolicy $edge "WebRtcLocalhostIpHandling" "default_public_interface_only" "String"
 
-Write-Host "🌐 Böngésző megerősítés indul (Edge + Brave)..." -ForegroundColor Cyan
+# --- Brave ---
+$brave = "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave"
+Set-IwsPolicy $brave "BraveRewardsDisabled" 1 "DWord"
+Set-IwsPolicy $brave "BraveWalletDisabled" 1 "DWord"
 
-# === Microsoft Edge Hardening ===
-Write-Host "`n🔒 Microsoft Edge megerősítése..." -ForegroundColor Green
-
-$EdgePolicyPath = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
-
-if (-not (Test-Path $EdgePolicyPath)) {
-    New-Item -Path $EdgePolicyPath -Force | Out-Null
+# --- Google Chrome, csak ha telepítve van ---
+$chromeExe = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+               "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") |
+             Where-Object { Test-Path $_ }
+if ($chromeExe) {
+    $chrome = "HKLM:\SOFTWARE\Policies\Google\Chrome"
+    Set-IwsPolicy $chrome "SafeBrowsingProtectionLevel" 1 "DWord"
+    Set-IwsPolicy $chrome "WebRtcIPHandling" "default_public_interface_only" "String"
 }
 
-if (-not $WhatIf) {
-    # Strict Tracking Prevention (3 = Strict)
-    Set-ItemProperty -Path $EdgePolicyPath -Name "TrackingPrevention" -Value 3 -Type DWord -Force
-    # SmartScreen bekapcsolása
-    Set-ItemProperty -Path $EdgePolicyPath -Name "SmartScreenEnabled" -Value 1 -Type DWord -Force
-    # WebRTC IP leaking blokkolása
-    Set-ItemProperty -Path $EdgePolicyPath -Name "WebRtcLocalhostIpHandling" -Value 1 -Type DWord -Force
+# --- Teendőlista (kézi lépések) ---
+$checklist = @(
+    "Bongeszo teendok (kezi lepesek)"
+    "[ ] uBlock Origin telepitese (Brave/Firefox; Chrome es Edge alatt uBlock Origin Lite)"
+    "[ ] Brave: https://brave.com - Shields = Aggressive, Fingerprinting = Strict"
+    "[ ] Jelszokezelo (pl. Bitwarden) es ketfaktoros azonositas"
+    "[ ] Napi hasznalatra normal (nem rendszergazdai) felhasznaloi fiok"
+)
+$checklistPath = Join-Path (Get-IwsLogDir) "Browser-Checklist.txt"
+if (-not $WhatIf) { $checklist | Out-File -FilePath $checklistPath -Encoding UTF8 }
+$checklist | ForEach-Object { Write-Host "   $_" -ForegroundColor White }
 
-    Write-Host "   ✅ Edge: Strict Tracking Prevention, SmartScreen, WebRTC védelem" -ForegroundColor Green
-    "Edge: TrackingPrevention=3, SmartScreen=1, WebRtcLocalhostIpHandling=1" | Out-File $LogFile -Append
-} else {
-    Write-Host "   [WhatIf] Edge registry beállítások" -ForegroundColor Gray
-}
-
-# === Brave ajánlás ===
-Write-Host "`n🛡️  Brave böngésző ajánlása (jobb alapvédelem)..." -ForegroundColor Magenta
-Write-Host "   • Töltsd le hivatalos oldalról: https://brave.com" -ForegroundColor White
-Write-Host "   • Ajánlott beállítások: Shields = Aggressive, Fingerprinting = Strict" -ForegroundColor White
-Write-Host "   • Extra: Telemetry kikapcsolása, Wallet/VPN letiltása (flags vagy policies)" -ForegroundColor White
-
-# Brave specifikus registry példa (opcionális)
-$BravePolicyPath = "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave"
-if (-not $WhatIf) {
-    if (-not (Test-Path $BravePolicyPath)) { New-Item -Path $BravePolicyPath -Force | Out-Null }
-    # Példa: Rewards és Wallet letiltása a támadási felület csökkentéséhez
-    Set-ItemProperty -Path $BravePolicyPath -Name "BraveRewardsDisabled" -Value 1 -Type DWord -Force
-    Set-ItemProperty -Path $BravePolicyPath -Name "BraveWalletDisabled" -Value 1 -Type DWord -Force
-    Write-Host "   ✅ Brave: Rewards és Wallet letiltva (opcionális)" -ForegroundColor Green
-}
-
-Write-Host "`n📌 Közös ajánlás mindkét böngészőhöz:" -ForegroundColor Yellow
-Write-Host "   • Telepítsd az uBlock Origin-t (Extra szűrőlistákkal)" -ForegroundColor White
-Write-Host "   • Használj standard felhasználói fiókot (least privilege)" -ForegroundColor White
-Write-Host "   • Bitwarden + hardveres 2FA" -ForegroundColor White
-
-Write-Host "`n🎉 Böngésző hardening kész! Log: $LogFile" -ForegroundColor Cyan
-Write-Host "   Edge-et mindig frissítsd, Brave-ot pedig preferáld ahol lehet." -ForegroundColor White
-
-pause
+Write-Host "Bongeszo hardening kesz. Naplo: $LogFile" -ForegroundColor Cyan
+Wait-IwsUser
