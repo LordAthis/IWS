@@ -6,4 +6,5 @@ Windows Registry Editor Version 5.00
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\BraveSoftware\Brave]
 "BraveRewardsDisabled"=dword:00000001
 "BraveWalletDisabled"=dword:00000001
-"TorDisabled"=dword:00000000   ; Tor maradjon, ha kell (vagy 1-re állítsd ha nem akarod)
+; Tor: 0 = marad, 1 = tiltva
+"TorDisabled"=dword:00000000

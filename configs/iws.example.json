@@ -1,0 +1,12 @@
+{
+  "mail": {
+    "reportEmail": "szerviz@pelda.hu",
+    "fromEmail": "kuldo@pelda.hu",
+    "smtpServer": "smtp.gmail.com",
+    "smtpPort": 587
+  },
+  "diagMailer": {
+    "repoUrl": "https://github.com/LordAthis/DiagMailer",
+    "commit": "a7d8ad6503de3313f736fedc2d3ff81cc9c92f0d"
+  }
+}

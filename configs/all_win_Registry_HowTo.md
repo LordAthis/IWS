@@ -8,10 +8,9 @@ Ide lesznek felsorolva a fájlok, és hogy mit csinálnak
     Utána ellenőrizd a Windows Security → Device security → Core isolation oldalon.
     
 - disable-usb-storage.reg - USB tárolóeszközök letiltása
-- enable-usb-storage.reg) – Visszaállítás, ha később szeretnéd
-- edge-strict-hardening.reg 
+- enable-usb-storage.reg – Visszaállítás, ha később szeretnéd
+- edge-strict-hardening.reg - Edge házirendek szigorítása
 - brave-disable-crypto.reg - opcionális támadási felület csökkentés
-- 
 
 
 
